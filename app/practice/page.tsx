@@ -1,0 +1,522 @@
+"use client";
+
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  ArrowRight,
+  Info,
+  Mic,
+  Play,
+  RotateCcw,
+  Square,
+  Volume2,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { computeScore, type ScoreResult } from "@/lib/scoring";
+import { StickFigureScene } from "@/components/stick-figure-scene";
+import { getTopic, topics } from "@/lib/topics";
+import { supabase } from "@/lib/supabase";
+
+type Phase = "idle" | "recording" | "review";
+
+// Minimal typings for the Web Speech API which TypeScript's DOM lib omits.
+interface SpeechRecognitionLike {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  start(): void;
+  stop(): void;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+}
+
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: {
+    length: number;
+    item(index: number): { isFinal: boolean; 0: { transcript: string } };
+    [index: number]: { isFinal: boolean; 0: { transcript: string } };
+  };
+}
+
+type RecognitionCtor = (new () => SpeechRecognitionLike) | undefined;
+
+function getRecognitionCtor(): RecognitionCtor {
+  if (typeof window === "undefined") return undefined;
+  const w = window as unknown as Record<string, unknown>;
+  return (
+    (w.SpeechRecognition as RecognitionCtor) ??
+    (w.webkitSpeechRecognition as RecognitionCtor)
+  );
+}
+
+export default function PracticePage() {
+  return (
+    <Suspense fallback={<div className="h-96 animate-pulse rounded-2xl bg-muted" />}>
+      <PracticeInner />
+    </Suspense>
+  );
+}
+
+function PracticeInner() {
+  const searchParams = useSearchParams();
+
+  const [topicId, setTopicId] = useState(() => {
+    const fromUrl = searchParams.get("topic");
+    return topics.some((t) => t.id === fromUrl) ? fromUrl! : topics[0].id;
+  });
+  const [promptIndex, setPromptIndex] = useState(0);
+  const topic = useMemo(() => getTopic(topicId), [topicId]);
+  const prompt = topic.prompts[promptIndex];
+
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [transcript, setTranscript] = useState("");
+  const [supported, setSupported] = useState(true);
+  const [elapsed, setElapsed] = useState(0);
+  const [result, setResult] = useState<ScoreResult | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const [playing, setPlaying] = useState(false);
+
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const finalTranscriptRef = useRef("");
+  const startedAtRef = useRef(0);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stopRecordingRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    setSupported(getRecognitionCtor() !== undefined);
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      recognitionRef.current?.stop();
+    };
+  }, []);
+
+  const saveSession = useCallback(
+    async (
+      finalTranscript: string,
+      duration: number,
+      scoreResult: ScoreResult
+    ) => {
+      if (finalTranscript.trim().length === 0) return;
+      setSaving(true);
+      setSaveError(false);
+      try {
+        if (!supabase) throw new Error("not configured");
+        const { error } = await supabase.from("practice_sessions").insert({
+          topic: `Unit ${topic.unit}: ${topic.name}`,
+          prompt: prompt.question,
+          transcript: finalTranscript.trim().slice(0, 4000),
+          score: scoreResult.score,
+          fluency_wpm: scoreResult.wpm,
+          word_count: scoreResult.wordCount,
+          filler_count: scoreResult.fillerCount,
+          duration_seconds: Math.round(duration),
+        });
+        if (error) throw error;
+      } catch {
+        setSaveError(true);
+      } finally {
+        setSaving(false);
+      }
+    },
+    [topic, prompt.question]
+  );
+
+  const stopRecording = useCallback(() => {
+    recognitionRef.current?.stop();
+    if (timerRef.current) clearInterval(timerRef.current);
+    const duration = (Date.now() - startedAtRef.current) / 1000;
+    setElapsed(duration);
+    const finalTranscript = finalTranscriptRef.current.trim();
+    const scoreResult = computeScore(finalTranscript, duration, prompt);
+    setResult(scoreResult);
+    setPhase("review");
+    saveSession(finalTranscript, duration, scoreResult);
+  }, [prompt, saveSession]);
+
+  useEffect(() => {
+    stopRecordingRef.current = () => {
+      if (phaseRef.current === "recording") stopRecording();
+    };
+  }, [stopRecording]);
+
+  const phaseRef = useRef<Phase>(phase);
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+
+  const startRecording = useCallback(() => {
+    const Ctor = getRecognitionCtor();
+    if (!Ctor) {
+      setSupported(false);
+      return;
+    }
+    const recognition = new Ctor();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = "en-US";
+    finalTranscriptRef.current = "";
+    setTranscript("");
+    setResult(null);
+    setElapsed(0);
+
+    recognition.onresult = (event) => {
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const res = event.results[i];
+        const text = res[0].transcript;
+        if (res.isFinal) {
+          finalTranscriptRef.current += text;
+        } else {
+          interim += text;
+        }
+      }
+      setTranscript(finalTranscriptRef.current + interim);
+    };
+    recognition.onerror = (event) => {
+      if (
+        event.error === "not-allowed" ||
+        event.error === "service-not-allowed"
+      ) {
+        setSupported(false);
+      }
+    };
+    recognition.onend = () => {
+      // Auto-finalize when the engine cuts the stream on silence.
+      if (stopRecordingRef.current) stopRecordingRef.current();
+    };
+
+    recognitionRef.current = recognition;
+    recognition.start();
+
+    startedAtRef.current = Date.now();
+    setPhase("recording");
+    timerRef.current = setInterval(
+      () => setElapsed((Date.now() - startedAtRef.current) / 1000),
+      200
+    );
+  }, []);
+
+  const tryAgain = useCallback(() => {
+    setPhase("idle");
+    setTranscript("");
+    setResult(null);
+    setElapsed(0);
+    finalTranscriptRef.current = "";
+  }, []);
+
+  const nextTopic = useCallback(() => {
+    setTopicId((prev) => {
+      const idx = topics.findIndex((t) => t.id === prev);
+      return topics[(idx + 1) % topics.length].id;
+    });
+    setPromptIndex(0);
+    tryAgain();
+  }, [tryAgain]);
+
+  const switchTopic = useCallback(
+    (id: string) => {
+      setTopicId(id);
+      setPromptIndex(0);
+      tryAgain();
+    },
+    [tryAgain]
+  );
+
+  const nextPrompt = useCallback(() => {
+    setPromptIndex((i) => (i + 1) % topic.prompts.length);
+    tryAgain();
+  }, [topic.prompts.length, tryAgain]);
+
+  const replayPrompt = useCallback(() => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(prompt.question);
+      utterance.lang = "en-US";
+      utterance.onend = () => setPlaying(false);
+      utterance.onerror = () => setPlaying(false);
+      setPlaying(true);
+      window.speechSynthesis.speak(utterance);
+    }
+  }, [prompt.question]);
+
+  const replayRecording = useCallback(() => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(transcript);
+      utterance.lang = "en-US";
+      utterance.onend = () => setPlaying(false);
+      utterance.onerror = () => setPlaying(false);
+      setPlaying(true);
+      window.speechSynthesis.speak(utterance);
+    }
+  }, [transcript]);
+
+  const maxDuration = 120;
+  const recordingProgress = Math.min((elapsed / maxDuration) * 100, 100);
+
+  return (
+    <div className="flex h-[calc(100vh-4rem)] flex-col overflow-hidden">
+      {/* Compact top bar: title + unit selector + prompt */}
+      <div className="shrink-0 border-b border-border/60 pb-4 pt-1">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-xl font-bold tracking-tight text-foreground">
+            Practice speaking
+          </h1>
+          <div className="flex items-center gap-2">
+            <Select value={topicId} onValueChange={switchTopic}>
+              <SelectTrigger className="h-9 w-52 text-sm">
+                <SelectValue placeholder="Select a unit" />
+              </SelectTrigger>
+              <SelectContent>
+                {topics.map((t) => (
+                  <SelectItem key={t.id} value={t.id}>
+                    Unit {t.unit}: {t.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 rounded-full"
+              onClick={nextPrompt}
+            >
+              <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+              Next question
+            </Button>
+          </div>
+        </div>
+        <div className="mt-2.5 flex items-start justify-between gap-3 rounded-xl bg-muted/60 px-4 py-2.5">
+          <p className="text-sm font-medium leading-snug text-foreground">
+            <span className="mr-2 rounded-full bg-teal-600/10 px-2 py-0.5 text-xs font-semibold text-teal-700 dark:bg-teal-400/10 dark:text-teal-300">
+              Q{promptIndex + 1}/{topic.prompts.length}
+            </span>
+            {prompt.question}
+          </p>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Listen to the prompt"
+            onClick={replayPrompt}
+            className="h-8 w-8 shrink-0 rounded-full"
+          >
+            <Volume2 className="h-4 w-4" />
+          </Button>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {prompt.keyPhrases.map((phrase) => (
+            <Badge
+              key={phrase}
+              variant="outline"
+              className="rounded-full border-teal-600/30 text-[11px] text-teal-700 dark:border-teal-400/30 dark:text-teal-300"
+            >
+              {phrase}
+            </Badge>
+          ))}
+        </div>
+      </div>
+
+      {!supported && (
+        <div className="mt-3 flex shrink-0 items-start gap-2 rounded-xl border border-amber-600/30 bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950/20 dark:text-amber-300">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" />
+          Live speech recognition is not available in this browser. It works
+          best in Chrome or Edge.
+        </div>
+      )}
+
+      {/* Single-screen workspace */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 py-4 lg:grid-cols-[5fr_4fr]">
+        {/* Left column: record + transcript + score */}
+        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto lg:pr-1">
+          <Card className="shrink-0 border-border/60">
+            <CardContent className="flex items-center justify-between gap-4 p-4">
+              <div className="flex items-center gap-4">
+                <button
+                  type="button"
+                  aria-label={
+                    phase === "recording" ? "Stop recording" : "Start recording"
+                  }
+                  onClick={
+                    phase === "recording" ? stopRecording : startRecording
+                  }
+                  disabled={!supported}
+                  className={`relative flex h-16 w-16 items-center justify-center rounded-full text-white shadow-md transition-all focus:outline-none focus-visible:ring-4 focus-visible:ring-teal-500/40 disabled:cursor-not-allowed disabled:opacity-50 ${
+                    phase === "recording"
+                      ? "bg-gradient-to-br from-rose-500 to-red-600 hover:from-rose-600 hover:to-red-700"
+                      : "bg-gradient-to-br from-teal-500 to-emerald-600 hover:from-teal-600 hover:to-emerald-700"
+                  }`}
+                >
+                  {phase === "recording" && (
+                    <span className="absolute inset-0 animate-ping rounded-full bg-rose-500/30" />
+                  )}
+                  {phase === "recording" ? (
+                    <Square className="h-6 w-6" />
+                  ) : (
+                    <Mic className="h-7 w-7" />
+                  )}
+                </button>
+                <div>
+                  <p className="text-sm font-semibold text-foreground">
+                    {phase === "recording"
+                      ? "Recording…"
+                      : phase === "review"
+                        ? "Recording finished"
+                        : "Record your answer"}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {phase === "recording"
+                      ? `${Math.floor(elapsed / 60)}:${String(
+                          Math.floor(elapsed % 60)
+                        ).padStart(2, "0")} — tap the red button to stop`
+                      : "Tap the microphone and answer in your own words."}
+                  </p>
+                  <Progress
+                    value={
+                      phase === "recording" ? recordingProgress : result ? 100 : 0
+                    }
+                    className="mt-2 h-1.5 w-40 [&>div]:bg-teal-600"
+                  />
+                </div>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 rounded-full text-xs"
+                  onClick={replayRecording}
+                  disabled={phase !== "review" || !transcript || playing}
+                >
+                  <Play className="mr-1.5 h-3.5 w-3.5" />
+                  Play back
+                </Button>
+                {phase === "review" ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 rounded-full text-xs"
+                    onClick={tryAgain}
+                  >
+                    <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                    Try again
+                  </Button>
+                ) : null}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="flex min-h-0 flex-1 flex-col border-border/60">
+            <CardHeader className="pb-2 pt-4">
+              <CardTitle className="text-sm">Transcript</CardTitle>
+            </CardHeader>
+            <CardContent className="flex min-h-0 flex-1 flex-col pb-4">
+              {transcript ? (
+                <p className="min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap rounded-xl bg-muted/50 p-3 text-sm leading-relaxed text-foreground">
+                  {transcript}
+                </p>
+              ) : (
+                <p className="min-h-0 flex-1 rounded-xl bg-muted/50 p-3 text-sm text-muted-foreground">
+                  Your spoken words will appear here in real time while you
+                  record.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          {phase === "review" && result && (
+            <Card className="shrink-0 border-border/60">
+              <CardContent className="space-y-3 p-4">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`flex h-12 w-12 items-center justify-center rounded-full border-4 text-lg font-extrabold ${
+                        result.score >= 80
+                          ? "border-emerald-500 text-emerald-600 dark:text-emerald-400"
+                          : result.score >= 60
+                            ? "border-amber-500 text-amber-600 dark:text-amber-400"
+                            : "border-rose-500 text-rose-600 dark:text-rose-400"
+                      }`}
+                    >
+                      {result.score}
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-foreground">
+                        {result.wordCount} words · {result.wpm} wpm ·{" "}
+                        {result.fillerCount} filler
+                        {result.fillerCount === 1 ? "" : "s"}
+                      </p>
+                      {saving ? (
+                        <p className="text-xs text-muted-foreground">
+                          Saving to history…
+                        </p>
+                      ) : saveError ? (
+                        <p className="text-xs text-amber-600 dark:text-amber-400">
+                          Not saved — check your connection.
+                        </p>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          Saved to your history
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    className="h-9 rounded-full bg-teal-600 text-xs hover:bg-teal-700"
+                    onClick={nextTopic}
+                  >
+                    Next topic
+                    <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+                  </Button>
+                </div>
+                <ul className="space-y-1.5">
+                  {result.feedback.map((item, i) => (
+                    <li
+                      key={i}
+                      className="flex items-start gap-2 text-xs leading-relaxed"
+                    >
+                      <span
+                        className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${
+                          item.tone === "good"
+                            ? "bg-emerald-500"
+                            : item.tone === "ok"
+                              ? "bg-amber-500"
+                              : "bg-rose-500"
+                        }`}
+                      />
+                      <span className="text-foreground">{item.text}</span>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+
+        {/* Right column: 2D semantic visualization — the main focus */}
+        <Card className="flex min-h-0 flex-col border-border/60 bg-gradient-to-br from-teal-50/60 to-emerald-50/40 dark:from-teal-950/20 dark:to-emerald-950/10">
+          <CardHeader className="pb-2 pt-4">
+            <CardTitle className="text-base font-semibold">
+              Mô phỏng ngữ nghĩa 2D
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex min-h-0 flex-1 flex-col items-center justify-center pb-4">
+            <StickFigureScene phase={phase} result={result} />
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
