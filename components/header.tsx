@@ -57,7 +57,7 @@ export function Header() {
             <Mic className="h-5 w-5" />
           </span>
           <span className="text-lg font-bold tracking-tight text-foreground">
-            Speak<span className="text-teal-600 dark:text-teal-400">Ease</span>
+            2D<span className="text-teal-600 dark:text-teal-400">interact</span>
           </span>
         </Link>
 

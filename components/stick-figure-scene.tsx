@@ -24,18 +24,40 @@ type SceneKey =
 interface SceneContent {
   key: SceneKey;
   caption: string;
+  phrase?: string;
 }
 
 const stroke = {
   stroke: "currentColor",
-  strokeWidth: 4,
+  strokeWidth: 4.5,
   strokeLinecap: "round" as const,
   strokeLinejoin: "round" as const,
   fill: "none",
 };
-const thin = { ...stroke, strokeWidth: 2.25 };
+const thin = { ...stroke, strokeWidth: 2.5 };
 
 const GROUND = 196;
+// Enlarges each figure ~50% around its feet so characters fill the stage
+// without overflowing the 240-high viewBox.
+const SCALE = 1.5;
+
+function scaleAround(x: number, extra?: string) {
+  const t = `translate(${x} ${GROUND}) scale(${SCALE}) translate(${-x} ${-GROUND})`;
+  return extra ? `${extra} ${t}` : t;
+}
+
+/* Soft accent palettes per scene — kept minimal: one accent per scene. */
+const accent = {
+  sky: "stroke-sky-500 dark:stroke-sky-400",
+  amber: "stroke-amber-500 dark:stroke-amber-400",
+  emerald: "stroke-emerald-500 dark:stroke-emerald-400",
+  rose: "stroke-rose-500 dark:stroke-rose-400",
+};
+const accentText = {
+  sky: "fill-sky-600 dark:fill-sky-400",
+  amber: "fill-amber-600 dark:fill-amber-400",
+  emerald: "fill-emerald-600 dark:fill-emerald-400",
+};
 
 function Face({ x, y, mood }: { x: number; y: number; mood: Mood }) {
   if (mood === "sleep") {
@@ -203,9 +225,10 @@ function Person({
   return (
     <g
       className={className}
-      transform={
+      transform={scaleAround(
+        x,
         lean !== 0 ? `rotate(${lean} ${x} ${GROUND})` : undefined
-      }
+      )}
     >
       <path d={`M ${x} ${neck} L ${x} ${hip}`} {...stroke} />
       {legsPaths}
@@ -222,12 +245,14 @@ function Bubble({
   w,
   lines,
   tailTo,
+  accentClass = accent.sky,
 }: {
   x: number;
   y: number;
   w: number;
   lines: string[];
   tailTo: { x: number; y: number };
+  accentClass?: string;
 }) {
   const h = lines.length * 19 + 12;
   const cx = x + w / 2;
@@ -241,17 +266,15 @@ function Bubble({
         width={w}
         height={h}
         rx={14}
-        className="fill-background"
-        stroke="currentColor"
-        strokeWidth={2}
+        className={`fill-background ${accentClass}`}
+        strokeWidth={2.5}
       />
       <path
         d={`M ${cx + dir * 10} ${ty - 1} L ${tailTo.x} ${tailTo.y} L ${
           cx + dir * 24
         } ${ty - 1}`}
-        className="fill-background"
-        stroke="currentColor"
-        strokeWidth={2}
+        className={`fill-background ${accentClass}`}
+        strokeWidth={2.5}
       />
       {lines.map((line, i) => (
         <text
@@ -259,8 +282,8 @@ function Bubble({
           x={cx}
           y={y + 24 + i * 19}
           textAnchor="middle"
-          fontSize={13}
-          fontWeight={500}
+          fontSize={13.5}
+          fontWeight={600}
           className="fill-foreground"
         >
           {line}
@@ -276,12 +299,14 @@ function FloatText({
   children,
   delay = 0,
   size = 15,
+  colorClass = accentText.amber,
 }: {
   x: number;
   y: number;
   children: string;
   delay?: number;
   size?: number;
+  colorClass?: string;
 }) {
   return (
     <text
@@ -290,7 +315,7 @@ function FloatText({
       fontSize={size}
       fontWeight={600}
       fontStyle="italic"
-      className="anim-float fill-foreground"
+      className={`anim-float ${colorClass}`}
       style={{ animationDelay: `${delay}s` }}
     >
       {children}
@@ -298,7 +323,17 @@ function FloatText({
   );
 }
 
-function Confetti({ x, y, color, delay }: { x: number; y: number; color: string; delay: number }) {
+function Confetti({
+  x,
+  y,
+  color,
+  delay,
+}: {
+  x: number;
+  y: number;
+  color: string;
+  delay: number;
+}) {
   return (
     <rect
       x={x}
@@ -357,13 +392,13 @@ function NeutralScene() {
     <SceneFrame>
       <Person x={175} arms="sides" mood="flat" />
       <Person x={262} arms="point" mood="happy" flip />
-      <path d={`M 252 138 L 246 128`} {...thin} />
       <Bubble
-        x={92}
+        x={80}
         y={26}
         w={170}
         lines={["Noted. Keep going!"]}
         tailTo={{ x: 262, y: 104 }}
+        accentClass={accent.emerald}
       />
     </SceneFrame>
   );
@@ -376,8 +411,17 @@ function CelebrateScene() {
         <Person x={172} arms="up" legs="jump" mood="excited" />
       </g>
       <Person x={266} arms="clap" legs="stand" mood="happy" />
-      <path d={`M 246 122 q -6 -4 -8 -10`} {...thin} />
-      <path d={`M 240 128 q -8 -2 -12 -6`} {...thin} />
+      {/* cheer marks near the clapping figure's raised hands */}
+      <path
+        d={`M 236 106 q -6 -4 -8 -10`}
+        {...thin}
+        className={accent.emerald}
+      />
+      <path
+        d={`M 228 114 q -8 -2 -12 -6`}
+        {...thin}
+        className={accent.emerald}
+      />
       <Confetti x={110} y={92} color="#14b8a6" delay={0} />
       <Confetti x={210} y={70} color="#f59e0b" delay={0.35} />
       <Confetti x={320} y={96} color="#10b981" delay={0.7} />
@@ -389,29 +433,50 @@ function CelebrateScene() {
         w={180}
         lines={["Woohoo! Nailed it!"]}
         tailTo={{ x: 182, y: 100 }}
+        accentClass={accent.emerald}
       />
     </SceneFrame>
   );
 }
 
 function BinocularsScene() {
-  const hy = GROUND - 76;
   return (
     <SceneFrame>
       <Person x={150} arms="binoculars" legs="stand" mood="worried" flip />
-      <circle cx={140} cy={hy - 3} r={5.5} {...thin} />
-      <circle cx={151} cy={hy - 3} r={5.5} {...thin} />
-      <path d={`M 124 ${hy - 3} L 74 ${hy - 3}`} {...thin} strokeDasharray="3 6" />
-      <text x={62} y={hy + 2} fontSize={16} fontWeight={700} className="fill-foreground">
-        ?
-      </text>
+      {/* binocular lenses + sight line scale with the searcher's head */}
+      <g transform={scaleAround(150)} className={accent.sky}>
+        <circle cx={140} cy={GROUND - 79} r={5.5} {...thin} />
+        <circle cx={151} cy={GROUND - 79} r={5.5} {...thin} />
+        <path
+          d={`M 124 ${GROUND - 79} L 74 ${GROUND - 79}`}
+          {...thin}
+          strokeDasharray="3 6"
+        />
+        <text
+          x={62}
+          y={GROUND - 74}
+          fontSize={16}
+          fontWeight={700}
+          className={accentText.sky}
+        >
+          ?
+        </text>
+      </g>
       {/* baby sleeping right next to the searcher */}
-      <g>
+      <g transform={scaleAround(204)}>
         <circle cx={204} cy={GROUND - 8} r={6.5} {...stroke} />
         <Face x={204} y={GROUND - 8} mood="sleep" />
         <path d={`M 211 ${GROUND - 7} L 232 ${GROUND - 5}`} {...stroke} />
-        <path d={`M 232 ${GROUND - 5} L 242 ${GROUND - 1}`} {...thin} />
-        <path d={`M 218 ${GROUND - 6} L 220 ${GROUND - 12}`} {...thin} />
+        <path
+          d={`M 232 ${GROUND - 5} L 242 ${GROUND - 1}`}
+          {...thin}
+          className={accent.emerald}
+        />
+        <path
+          d={`M 218 ${GROUND - 6} L 220 ${GROUND - 12}`}
+          {...thin}
+          className={accent.emerald}
+        />
       </g>
       <FloatText x={212} y={GROUND - 26} delay={0}>
         z
@@ -426,8 +491,9 @@ function BinocularsScene() {
         x={196}
         y={16}
         w={206}
-        lines={["The baby is right here!"]}
+        lines={["The baby is RIGHT HERE!"]}
         tailTo={{ x: 158, y: 106 }}
+        accentClass={accent.amber}
       />
     </SceneFrame>
   );
@@ -436,34 +502,50 @@ function BinocularsScene() {
 /* Fallback for a missed phrase with no custom-drawn scene yet:
    the figure scratches their head at an empty picture frame —
    the idea is missing from the picture. */
-function FallbackScene() {
-  const hy = GROUND - 76;
+function FallbackScene({ phrase }: { phrase: string }) {
   return (
     <SceneFrame>
       <Person x={160} arms="ear" mood="worried" />
-      <path d={`M 166 ${hy - 12} q 6 -6 10 1`} {...thin} />
-      <text x={186} y={hy - 8} fontSize={17} fontWeight={700} className="fill-foreground">
+      <path
+        d={`M 166 ${GROUND - 88} q 6 -6 10 1`}
+        {...thin}
+        className={accent.amber}
+      />
+      <text
+        x={186}
+        y={GROUND - 84}
+        fontSize={17}
+        fontWeight={700}
+        className={accentText.amber}
+      >
         ?
       </text>
       {/* empty dashed frame where the meaning should be */}
-      <rect
-        x={266}
-        y={GROUND - 78}
-        width={72}
-        height={56}
-        rx={8}
-        {...thin}
-        strokeDasharray="5 6"
-      />
-      <path d={`M 288 ${GROUND - 44} L 300 ${GROUND - 58} L 314 ${GROUND - 44}`} {...thin} />
-      <circle cx={322} cy={GROUND - 64} r={4} {...thin} />
-      <path d={`M 246 ${GROUND - 50} L 266 ${GROUND - 50}`} {...thin} strokeDasharray="3 5" />
+      <g transform={scaleAround(302)} className={accent.sky}>
+        <rect
+          x={266}
+          y={GROUND - 78}
+          width={72}
+          height={56}
+          rx={8}
+          {...thin}
+          strokeDasharray="5 6"
+        />
+        <path d={`M 288 ${GROUND - 44} L 300 ${GROUND - 58} L 314 ${GROUND - 44}`} {...thin} />
+        <circle cx={322} cy={GROUND - 64} r={4} {...thin} />
+        <path
+          d={`M 246 ${GROUND - 50} L 266 ${GROUND - 50}`}
+          {...thin}
+          strokeDasharray="3 5"
+        />
+      </g>
       <Bubble
-        x={84}
+        x={70}
         y={20}
-        w={190}
-        lines={["The meaning is missing!"]}
+        w={200}
+        lines={[`"${phrase}"... it's just gone!`]}
         tailTo={{ x: 166, y: 104 }}
+        accentClass={accent.amber}
       />
     </SceneFrame>
   );
@@ -543,9 +625,12 @@ function selectScene(
       : undefined;
     return {
       key: phraseKey ? "binoculars" : "fallback",
+      phrase: phraseKey
+        ? undefined
+        : result.phrasesMissed[0],
       caption: semantic
         ? `${semantic.caption} You missed the key phrase: "${phraseKey}".`
-        : `The meaning of "${result.phrasesMissed[0]}" didn't come through — try working it into your answer.`,
+        : `We searched everywhere for the meaning of "${result.phrasesMissed[0]}" — even the picture frame is empty. Try working it into your answer.`,
     };
   }
   return {
@@ -570,7 +655,7 @@ function renderScene(scene: SceneContent, recording: boolean) {
     case "binoculars":
       return <BinocularsScene />;
     case "fallback":
-      return <FallbackScene />;
+      return <FallbackScene phrase={scene.phrase ?? "that idea"} />;
     case "neutral":
       return <NeutralScene />;
     default:
@@ -588,7 +673,7 @@ export function StickFigureScene({
   const scene = selectScene(phase, result);
   return (
     <div className="space-y-3">
-      <div className="rounded-2xl border border-border/60 bg-muted/30 p-3 sm:p-5">
+      <div className="rounded-2xl border border-border/60 bg-muted/30 p-2 sm:p-4">
         {renderScene(scene, phase === "recording")}
       </div>
       <p className="text-center text-sm leading-relaxed text-muted-foreground">

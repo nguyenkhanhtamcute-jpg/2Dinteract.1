@@ -11,6 +11,7 @@ import {
   Square,
   Volume2,
 } from "lucide-react";
+import { Image as ImageIcon, Type as TypeIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -88,6 +89,7 @@ function PracticeInner() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [showSimulation, setShowSimulation] = useState(true);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const finalTranscriptRef = useRef("");
@@ -276,6 +278,38 @@ function PracticeInner() {
             Practice speaking
           </h1>
           <div className="flex items-center gap-2">
+            <div
+              role="group"
+              aria-label="Feedback display mode"
+              className="flex rounded-full border border-border/60 bg-muted/60 p-0.5"
+            >
+              <button
+                type="button"
+                onClick={() => setShowSimulation(true)}
+                aria-pressed={showSimulation}
+                className={`flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors ${
+                  showSimulation
+                    ? "bg-teal-600 text-white shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <ImageIcon className="h-3.5 w-3.5" />
+                Text and Illustrate
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSimulation(false)}
+                aria-pressed={!showSimulation}
+                className={`flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors ${
+                  !showSimulation
+                    ? "bg-teal-600 text-white shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <TypeIcon className="h-3.5 w-3.5" />
+                Text Only
+              </button>
+            </div>
             <Select value={topicId} onValueChange={switchTopic}>
               <SelectTrigger className="h-9 w-52 text-sm">
                 <SelectValue placeholder="Select a unit" />
@@ -338,7 +372,13 @@ function PracticeInner() {
       )}
 
       {/* Single-screen workspace on desktop; vertical flow on mobile */}
-      <div className="grid grid-cols-1 gap-4 py-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[5fr_4fr] lg:grid-rows-[auto_minmax(0,1fr)]">
+      <div
+        className={`grid grid-cols-1 gap-4 py-4 lg:min-h-0 lg:flex-1 ${
+          showSimulation
+            ? "lg:grid-cols-[5fr_4fr] lg:grid-rows-[auto_minmax(0,1fr)]"
+            : ""
+        }`}
+      >
         {/* Record controls: pinned near the thumb on mobile, top-left on desktop */}
         <Card className="sticky bottom-2 z-10 order-3 shrink-0 border-border/60 shadow-lg lg:static lg:z-auto lg:col-start-1 lg:row-start-1 lg:shadow-sm">
           <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -506,16 +546,18 @@ function PracticeInner() {
         </div>
 
         {/* Simulation stage: first on mobile, right column on desktop */}
-        <Card className="order-1 flex max-h-[52dvh] min-h-0 flex-col border-border/60 bg-gradient-to-br from-teal-50/60 to-emerald-50/40 dark:from-teal-950/20 dark:to-emerald-950/10 sm:max-h-[56dvh] lg:max-h-none lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <CardHeader className="pb-2 pt-4">
-            <CardTitle className="text-base font-semibold">
-              Mô phỏng ngữ nghĩa 2D
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex min-h-0 flex-1 flex-col items-center justify-center pb-4">
-            <StickFigureScene phase={phase} result={result} />
-          </CardContent>
-        </Card>
+        {showSimulation ? (
+          <Card className="order-1 flex max-h-[52dvh] min-h-0 flex-col border-border/60 bg-gradient-to-br from-teal-50/60 to-emerald-50/40 dark:from-teal-950/20 dark:to-emerald-950/10 sm:max-h-[56dvh] lg:max-h-none lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1">
+            <CardHeader className="pb-2 pt-4">
+              <CardTitle className="text-base font-semibold">
+                Mô phỏng ngữ nghĩa 2D
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="flex min-h-0 flex-1 flex-col items-center justify-center pb-4">
+              <StickFigureScene phase={phase} result={result} />
+            </CardContent>
+          </Card>
+        ) : null}
       </div>
     </div>
   );

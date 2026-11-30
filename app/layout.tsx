@@ -7,9 +7,9 @@ import { Header } from '@/components/header';
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'SpeakEase — English Speaking Practice',
+  title: '2Dinteract — English Speaking Practice',
   description:
-    'Practice English speaking with prompts, live transcription, instant scoring and progress tracking.',
+    'Practice English speaking with prompts, live transcription, instant scoring and 2D semantic visualization.',
   openGraph: {
     images: [
       {
@@ -43,7 +43,7 @@ export default function RootLayout({
             </main>
             <footer className="border-t border-border/60 py-6">
               <p className="text-center text-sm text-muted-foreground">
-                SpeakEase — Practice English, one conversation at a time.
+                2Dinteract — Practice English, one conversation at a time.
               </p>
             </footer>
           </div>
