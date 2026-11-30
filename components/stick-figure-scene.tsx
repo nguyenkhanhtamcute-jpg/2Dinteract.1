@@ -16,12 +16,10 @@ type LegPose = "stand" | "walk" | "jump";
 
 type SceneKey =
   | "listening"
+  | "neutral"
   | "celebrate"
   | "binoculars"
-  | "tiny"
-  | "filler"
-  | "turtle"
-  | "rocket";
+  | "fallback";
 
 interface SceneContent {
   key: SceneKey;
@@ -30,12 +28,12 @@ interface SceneContent {
 
 const stroke = {
   stroke: "currentColor",
-  strokeWidth: 3.5,
+  strokeWidth: 4,
   strokeLinecap: "round" as const,
   strokeLinejoin: "round" as const,
   fill: "none",
 };
-const thin = { ...stroke, strokeWidth: 2 };
+const thin = { ...stroke, strokeWidth: 2.25 };
 
 const GROUND = 196;
 
@@ -212,7 +210,7 @@ function Person({
       <path d={`M ${x} ${neck} L ${x} ${hip}`} {...stroke} />
       {legsPaths}
       <Arms x={x} sh={sh} pose={arms} flip={flip} />
-      <circle cx={x} cy={hy} r={12} {...stroke} />
+      <circle cx={x} cy={hy} r={13.5} {...stroke} />
       <Face x={x} y={hy} mood={mood} />
     </g>
   );
@@ -319,7 +317,7 @@ function SceneFrame({ children }: { children: React.ReactNode }) {
   return (
     <svg
       viewBox="0 0 420 240"
-      className="mx-auto h-auto w-full max-w-md text-foreground xl:max-w-lg"
+      className="mx-auto h-auto w-full max-w-lg text-foreground xl:max-w-xl"
       role="img"
       aria-label="Stick figure visualization of your answer"
     >
@@ -339,32 +337,33 @@ function SceneFrame({ children }: { children: React.ReactNode }) {
 /* ---------------- Scenes ---------------- */
 
 function ListeningScene({ recording }: { recording: boolean }) {
-  const hy = GROUND - 76;
   return (
     <SceneFrame>
       <Person x={175} arms="ear" mood="happy" lean={6} />
       <Person x={262} arms="sides" mood="happy" />
-      {recording && (
-        <g>
-          <path
-            d={`M 196 ${hy - 12} a 9 9 0 0 1 0 18`}
-            {...thin}
-            className="anim-wiggle"
-          />
-          <path
-            d={`M 202 ${hy - 19} a 15 15 0 0 1 0 32`}
-            {...thin}
-            className="anim-wiggle"
-            style={{ animationDelay: "0.25s" }}
-          />
-        </g>
-      )}
       <Bubble
         x={92}
         y={26}
         w={210}
-        lines={[recording ? "We're listening closely..." : "Ready when you are!"]}
+        lines={[recording ? "Listening..." : "Ready when you are!"]}
         tailTo={{ x: 182, y: 104 }}
+      />
+    </SceneFrame>
+  );
+}
+
+function NeutralScene() {
+  return (
+    <SceneFrame>
+      <Person x={175} arms="sides" mood="flat" />
+      <Person x={262} arms="point" mood="happy" flip />
+      <path d={`M 252 138 L 246 128`} {...thin} />
+      <Bubble
+        x={92}
+        y={26}
+        w={170}
+        lines={["Noted. Keep going!"]}
+        tailTo={{ x: 262, y: 104 }}
       />
     </SceneFrame>
   );
@@ -434,105 +433,37 @@ function BinocularsScene() {
   );
 }
 
-function TinyAnswerScene() {
+/* Fallback for a missed phrase with no custom-drawn scene yet:
+   the figure scratches their head at an empty picture frame —
+   the idea is missing from the picture. */
+function FallbackScene() {
+  const hy = GROUND - 76;
   return (
     <SceneFrame>
-      <Person x={150} arms="plate" legs="stand" mood="worried" />
-      <ellipse cx={172} cy={GROUND - 47} rx={9} ry={2.5} {...thin} />
-      <circle cx={172} cy={GROUND - 51} r={2} fill="currentColor" />
-      <Person x={262} arms="sides" legs="stand" mood="excited" />
-      <ellipse cx={262} cy={GROUND - 71} rx={4.5} ry={6.5} fill="currentColor" />
-      <Bubble
-        x={116}
-        y={18}
-        w={200}
-        lines={["Still hungry for details!"]}
-        tailTo={{ x: 254, y: 108 }}
+      <Person x={160} arms="ear" mood="worried" />
+      <path d={`M 166 ${hy - 12} q 6 -6 10 1`} {...thin} />
+      <text x={186} y={hy - 8} fontSize={17} fontWeight={700} className="fill-foreground">
+        ?
+      </text>
+      {/* empty dashed frame where the meaning should be */}
+      <rect
+        x={266}
+        y={GROUND - 78}
+        width={72}
+        height={56}
+        rx={8}
+        {...thin}
+        strokeDasharray="5 6"
       />
-    </SceneFrame>
-  );
-}
-
-function FillerScene() {
-  return (
-    <SceneFrame>
-      <Person x={165} arms="sides" legs="stand" mood="worried" />
-      <path
-        d={`M 165 ${GROUND - 58} q 16 2 4 14 q -14 10 6 13`}
-        {...stroke}
-      />
-      <path d={`M 178 ${GROUND - 90} L 183 ${GROUND - 96}`} {...thin} />
-      <path d={`M 186 ${GROUND - 84} L 193 ${GROUND - 88}`} {...thin} />
-      <Person x={272} arms="watch" legs="stand" mood="flat" flip />
-      <FloatText x={196} y={104} delay={0}>
-        um...
-      </FloatText>
-      <FloatText x={220} y={86} delay={0.9}>
-        uh...
-      </FloatText>
-      <FloatText x={200} y={70} delay={1.8}>
-        you know...
-      </FloatText>
+      <path d={`M 288 ${GROUND - 44} L 300 ${GROUND - 58} L 314 ${GROUND - 44}`} {...thin} />
+      <circle cx={322} cy={GROUND - 64} r={4} {...thin} />
+      <path d={`M 246 ${GROUND - 50} L 266 ${GROUND - 50}`} {...thin} strokeDasharray="3 5" />
       <Bubble
-        x={204}
-        y={132}
-        w={196}
-        lines={["Um... uh... I forgot my point!"]}
-        tailTo={{ x: 176, y: 130 }}
-      />
-    </SceneFrame>
-  );
-}
-
-function TurtleScene() {
-  return (
-    <SceneFrame>
-      <Person x={158} arms="point" legs="walk" mood="flat" />
-      {/* snail confidently overtaking */}
-      <g>
-        <circle cx={300} cy={GROUND - 16} r={13} {...stroke} />
-        <path d={`M 294 ${GROUND - 16} a 7 7 0 0 1 9 6`} {...thin} />
-        <path
-          d={`M 287 ${GROUND} Q 296 ${GROUND - 9} 312 ${GROUND - 4}`}
-          {...stroke}
-        />
-        <circle cx={314} cy={GROUND - 6} r={4.5} {...stroke} />
-        <path d={`M 316 ${GROUND - 10} L 321 ${GROUND - 17}`} {...thin} />
-        <path d={`M 313 ${GROUND - 10} L 315 ${GROUND - 18}`} {...thin} />
-        <circle cx={315.5} cy={GROUND - 7} r={1} fill="currentColor" />
-        <path d={`M 336 ${GROUND - 4} L 352 ${GROUND - 4}`} {...thin} />
-        <path d={`M 340 ${GROUND - 11} L 354 ${GROUND - 11}`} {...thin} />
-      </g>
-      <Bubble
-        x={196}
+        x={84}
         y={20}
-        w={206}
-        lines={["Even I'm faster!"]}
-        tailTo={{ x: 306, y: 110 }}
-      />
-    </SceneFrame>
-  );
-}
-
-function RocketScene() {
-  return (
-    <SceneFrame>
-      <g transform={`rotate(14 160 ${GROUND})`}>
-        <Person x={160} arms="point" legs="walk" mood="excited" flip />
-      </g>
-      <path d={`M 96 118 L 128 118`} {...thin} />
-      <path d={`M 84 134 L 122 134`} {...thin} />
-      <path d={`M 98 150 L 126 150`} {...thin} />
-      <Person x={296} arms="shield" legs="stand" mood="sad" />
-      <path d={`M 288 ${GROUND - 90} L 280 ${GROUND - 96}`} {...thin} />
-      <path d={`M 296 ${GROUND - 91} L 292 ${GROUND - 99}`} {...thin} />
-      <path d={`M 304 ${GROUND - 90} L 302 ${GROUND - 97}`} {...thin} />
-      <Bubble
-        x={172}
-        y={20}
-        w={210}
-        lines={["Slow down, please!"]}
-        tailTo={{ x: 290, y: 110 }}
+        w={190}
+        lines={["The meaning is missing!"]}
+        tailTo={{ x: 166, y: 104 }}
       />
     </SceneFrame>
   );
@@ -559,7 +490,7 @@ function selectScene(
 
   if (result.wordCount === 0) {
     return {
-      key: "tiny",
+      key: "listening",
       caption:
         "We didn't catch any words. Try speaking a little louder and closer to the microphone.",
     };
@@ -572,36 +503,49 @@ function selectScene(
     };
   }
 
+  // Delivery-only issues (short answer, pace, fillers) stay calm: the funny
+  // scenes are reserved for semantic/phrase mismatches.
   if (result.wordCount < 15) {
     return {
-      key: "tiny",
-      caption: `Your answer was only ${result.wordCount} words — serve up more reasons, examples and details.`,
+      key: "neutral",
+      caption: `Your answer was only ${result.wordCount} words — add more reasons, examples and details.`,
     };
   }
   if (result.fillerCount >= 3) {
     return {
-      key: "filler",
-      caption: `${result.fillerCount} filler words tangled up your answer. Pause silently instead of saying "um".`,
+      key: "neutral",
+      caption: `${result.fillerCount} filler words weakened your answer. Pause silently instead of saying "um".`,
     };
   }
   if (result.wpm > 170) {
     return {
-      key: "rocket",
+      key: "neutral",
       caption: `${result.wpm} words per minute is too fast to follow. Slow down and pronounce each word clearly.`,
     };
   }
   if (result.wpm < 95) {
     return {
-      key: "turtle",
+      key: "neutral",
       caption: `${result.wpm} words per minute is quite slow. Keep the ideas flowing with fewer long pauses.`,
     };
   }
+
+  // Semantic / collocation / phrasing mismatch: act out the literal,
+  // illogical meaning. Scenes are looked up per missed phrase; a phrase
+  // without a custom-drawn scene falls back to the generic missing-meaning
+  // visual so it never errors or freezes.
   if (result.phrasesMissed.length > 0) {
+    const phraseKey = result.phrasesMissed
+      .map((p) => p.toLowerCase().trim())
+      .find((p) => p in SEMANTIC_SCENES);
+    const semantic = phraseKey
+      ? SEMANTIC_SCENES[phraseKey as keyof typeof SEMANTIC_SCENES]
+      : undefined;
     return {
-      key: "binoculars",
-      caption: `You missed the key idea${
-        result.phrasesMissed.length > 1 ? "s" : ""
-      }: ${result.phrasesMissed.join(", ")}. The meaning was right in front of you!`,
+      key: phraseKey ? "binoculars" : "fallback",
+      caption: semantic
+        ? `${semantic.caption} You missed the key phrase: "${phraseKey}".`
+        : `The meaning of "${result.phrasesMissed[0]}" didn't come through — try working it into your answer.`,
     };
   }
   return {
@@ -610,20 +554,25 @@ function selectScene(
   };
 }
 
+/* Registry mapping a missed key phrase to its literal-meaning scene.
+   Phrases not listed here use the fallback scene. */
+const SEMANTIC_SCENES: Record<string, { caption: string }> = {
+  "cut down on": {
+    caption:
+      '"Cut down on" means to reduce something — nothing to do with cutting!',
+  },
+};
+
 function renderScene(scene: SceneContent, recording: boolean) {
   switch (scene.key) {
     case "celebrate":
       return <CelebrateScene />;
     case "binoculars":
       return <BinocularsScene />;
-    case "tiny":
-      return <TinyAnswerScene />;
-    case "filler":
-      return <FillerScene />;
-    case "turtle":
-      return <TurtleScene />;
-    case "rocket":
-      return <RocketScene />;
+    case "fallback":
+      return <FallbackScene />;
+    case "neutral":
+      return <NeutralScene />;
     default:
       return <ListeningScene recording={recording} />;
   }

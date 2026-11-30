@@ -128,19 +128,6 @@
   animation: clap-right 0.45s ease-in-out infinite;
 }
 
-@keyframes sound-wiggle {
-  0%,
-  100% {
-    opacity: 0.25;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-.anim-wiggle {
-  animation: sound-wiggle 1.1s ease-in-out infinite;
-}
-
 @keyframes float-up {
   0% {
     opacity: 0;
