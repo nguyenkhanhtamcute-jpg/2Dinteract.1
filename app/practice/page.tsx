@@ -268,7 +268,7 @@ function PracticeInner() {
   const recordingProgress = Math.min((elapsed / maxDuration) * 100, 100);
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] flex-col overflow-hidden">
+    <div className="flex flex-col lg:h-[calc(100dvh-8rem)] lg:overflow-hidden">
       {/* Compact top bar: title + unit selector + prompt */}
       <div className="shrink-0 border-b border-border/60 pb-4 pt-1">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -316,12 +316,12 @@ function PracticeInner() {
             <Volume2 className="h-4 w-4" />
           </Button>
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <div className="mt-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap">
           {prompt.keyPhrases.map((phrase) => (
             <Badge
               key={phrase}
               variant="outline"
-              className="rounded-full border-teal-600/30 text-[11px] text-teal-700 dark:border-teal-400/30 dark:text-teal-300"
+              className="shrink-0 whitespace-nowrap rounded-full border-teal-600/30 text-[11px] text-teal-700 dark:border-teal-400/30 dark:text-teal-300"
             >
               {phrase}
             </Badge>
@@ -337,12 +337,11 @@ function PracticeInner() {
         </div>
       )}
 
-      {/* Single-screen workspace */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 py-4 lg:grid-cols-[5fr_4fr]">
-        {/* Left column: record + transcript + score */}
-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto lg:pr-1">
-          <Card className="shrink-0 border-border/60">
-            <CardContent className="flex items-center justify-between gap-4 p-4">
+      {/* Single-screen workspace on desktop; vertical flow on mobile */}
+      <div className="grid grid-cols-1 gap-4 py-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[5fr_4fr] lg:grid-rows-[auto_minmax(0,1fr)]">
+        {/* Record controls: pinned near the thumb on mobile, top-left on desktop */}
+        <Card className="sticky bottom-2 z-10 order-3 shrink-0 border-border/60 shadow-lg lg:static lg:z-auto lg:col-start-1 lg:row-start-1 lg:shadow-sm">
+          <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-4">
                 <button
                   type="button"
@@ -391,11 +390,11 @@ function PracticeInner() {
                   />
                 </div>
               </div>
-              <div className="flex flex-col gap-2">
+              <div className="flex gap-2 sm:flex-col">
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 rounded-full text-xs"
+                  className="h-9 rounded-full text-xs lg:h-8"
                   onClick={replayRecording}
                   disabled={phase !== "review" || !transcript || playing}
                 >
@@ -406,7 +405,7 @@ function PracticeInner() {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-8 rounded-full text-xs"
+                    className="h-9 rounded-full text-xs lg:h-8"
                     onClick={tryAgain}
                   >
                     <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
@@ -417,7 +416,8 @@ function PracticeInner() {
             </CardContent>
           </Card>
 
-          <Card className="flex min-h-0 flex-1 flex-col border-border/60">
+        <div className="order-2 flex min-h-0 flex-col gap-4 lg:col-start-1 lg:row-start-2">
+          <Card className="flex h-64 flex-col border-border/60 sm:h-72 lg:h-auto lg:min-h-0 lg:flex-1">
             <CardHeader className="pb-2 pt-4">
               <CardTitle className="text-sm">Transcript</CardTitle>
             </CardHeader>
@@ -505,8 +505,8 @@ function PracticeInner() {
           )}
         </div>
 
-        {/* Right column: 2D semantic visualization — the main focus */}
-        <Card className="flex min-h-0 flex-col border-border/60 bg-gradient-to-br from-teal-50/60 to-emerald-50/40 dark:from-teal-950/20 dark:to-emerald-950/10">
+        {/* Simulation stage: first on mobile, right column on desktop */}
+        <Card className="order-1 flex max-h-[52dvh] min-h-0 flex-col border-border/60 bg-gradient-to-br from-teal-50/60 to-emerald-50/40 dark:from-teal-950/20 dark:to-emerald-950/10 sm:max-h-[56dvh] lg:max-h-none lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <CardHeader className="pb-2 pt-4">
             <CardTitle className="text-base font-semibold">
               Mô phỏng ngữ nghĩa 2D
